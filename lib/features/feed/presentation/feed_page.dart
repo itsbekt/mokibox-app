@@ -9,6 +9,7 @@ import '../models/video.dart';
 import 'hashtag_page.dart';
 import 'video_search_delegate.dart';
 import 'video_share_sheet.dart';
+import '../../auth/presentation/login_prompt.dart';
 import '../../dm/presentation/dm_badge_button.dart';
 import '../../profile/data/user_repository.dart';
 import '../../profile/presentation/profile_page.dart';
@@ -21,6 +22,7 @@ class FeedPage extends StatefulWidget {
     required this.socialRepository,
     this.userRepository,
     this.accessToken,
+    this.authLoading = false,
     super.key,
   });
 
@@ -28,6 +30,10 @@ class FeedPage extends StatefulWidget {
   final SocialRepository socialRepository;
   final UserRepository? userRepository;
   final String? accessToken;
+
+  /// Sesi tersimpan masih dipulihkan: tunggu dulu supaya feed user yang sudah
+  /// login tidak sempat dimuat sebagai tamu.
+  final bool authLoading;
 
   @override
   State<FeedPage> createState() => _FeedPageState();
@@ -56,9 +62,7 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.accessToken != null && widget.accessToken!.isNotEmpty) {
-      _loadNextPage();
-    }
+    if (!widget.authLoading) _loadNextPage();
   }
 
   @override
@@ -67,11 +71,20 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
     final oldToken = oldWidget.accessToken;
     final newToken = widget.accessToken;
     if (oldToken != newToken) {
+      // Tamu yang baru login kembali ke video yang sedang ditonton.
+      final wasGuest = oldToken == null || oldToken.isEmpty;
+      final resumeVideoId = wasGuest && _videos.isNotEmpty
+          ? _videos[_activeIndex].id
+          : null;
       _resetFeed().then((_) {
-        if (mounted && newToken != null && newToken.isNotEmpty) {
-          _loadNextPage();
+        if (mounted && !widget.authLoading && _videos.isEmpty) {
+          _loadNextPage(resumeVideoId: resumeVideoId);
         }
       });
+    } else if (oldWidget.authLoading &&
+        !widget.authLoading &&
+        _videos.isEmpty) {
+      _loadNextPage();
     }
   }
 
@@ -122,9 +135,10 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadNextPage() async {
+  Future<void> _loadNextPage({String? resumeVideoId}) async {
+    if (_isLoading || !_hasMore) return;
     final token = widget.accessToken;
-    if (token == null || token.isEmpty || _isLoading || !_hasMore) return;
+    final generation = _feedGeneration;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -134,9 +148,24 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
         accessToken: token,
         cursor: _nextCursor,
       );
-      if (!mounted) return;
+      Video? resumeVideo;
+      if (resumeVideoId != null) {
+        try {
+          resumeVideo = await widget.repository.getVideoDetail(
+            videoId: resumeVideoId,
+            accessToken: token,
+          );
+        } catch (_) {
+          // Video sudah tidak tersedia: mulai dari awal feed.
+        }
+      }
+      // Feed sudah di-reset (login/logout/refresh) selama request berjalan.
+      if (!mounted || generation != _feedGeneration) return;
       setState(() {
-        _videos.addAll(page.data);
+        if (resumeVideo != null) _videos.add(resumeVideo);
+        _videos.addAll(
+          page.data.where((video) => video.id != resumeVideo?.id),
+        );
         _nextCursor = page.nextCursor;
         _hasMore = page.nextCursor != null;
         _isLoading = false;
@@ -146,6 +175,7 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
     } catch (error) {
       if (!mounted) return;
       final resolvedError = await _resolveNetworkError(error);
+      if (!mounted || generation != _feedGeneration) return;
       setState(() {
         _error = resolvedError;
         _isLoading = false;
@@ -187,6 +217,13 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
     if (error is! ApiError || error.statusCode != null) return error;
     final reachable = await widget.repository.isServerReachable();
     if (reachable) {
+      if (widget.accessToken == null || widget.accessToken!.isEmpty) {
+        return const ApiError(
+          statusCode: null,
+          code: 'SERVER_ERROR',
+          message: 'Video gagal dimuat. Silakan coba lagi.',
+        );
+      }
       return const ApiError(
         statusCode: null,
         code: 'AUTH_OR_SERVER_ERROR',
@@ -376,10 +413,12 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   }
 
   Future<void> _toggleLike(int index) async {
-    final token = widget.accessToken;
-    if (token == null ||
-        token.isEmpty ||
-        _likeBusy.contains(_videos[index].id)) {
+    final token = await requireLogin(
+      context,
+      accessToken: widget.accessToken,
+      message: 'Masuk untuk menyukai video ini.',
+    );
+    if (!mounted || token == null || _likeBusy.contains(_videos[index].id)) {
       return;
     }
     final current = _videos[index];
@@ -416,9 +455,14 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   }
 
   Future<void> _toggleFollow(int index) async {
-    final token = widget.accessToken;
     final user = _videos[index].user;
-    if (token == null || token.isEmpty || user == null) return;
+    if (user == null) return;
+    final token = await requireLogin(
+      context,
+      accessToken: widget.accessToken,
+      message: 'Masuk untuk mengikuti @${user.username}.',
+    );
+    if (!mounted || token == null) return;
     final following = !(_followStates[user.id] ?? false);
     setState(() => _followStates[user.id] = following);
     try {
@@ -438,8 +482,12 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   }
 
   Future<void> _openComments(int index) async {
-    final token = widget.accessToken;
-    if (token == null || token.isEmpty) return;
+    final token = await requireLogin(
+      context,
+      accessToken: widget.accessToken,
+      message: 'Masuk untuk melihat dan menulis komentar.',
+    );
+    if (!mounted || token == null) return;
     final result = await showModalBottomSheet<dynamic>(
       context: context,
       isScrollControlled: true,
@@ -467,17 +515,23 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
     }
   }
 
-  void _openProfile(String? userId) {
+  Future<void> _openProfile(String? userId) async {
     if (userId == null || userId.isEmpty || widget.userRepository == null) {
       return;
     }
+    final token = await requireLogin(
+      context,
+      accessToken: widget.accessToken,
+      message: 'Masuk untuk melihat profil.',
+    );
+    if (!mounted || token == null) return;
     Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute(
         builder: (context) => ProfilePage(
           repository: widget.userRepository!,
           socialRepository: widget.socialRepository,
           feedRepository: widget.repository,
-          accessToken: widget.accessToken,
+          accessToken: token,
           userId: userId,
         ),
       ),
@@ -523,21 +577,11 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   }
 
   Future<void> _openSearch() async {
-    final accessToken = widget.accessToken;
-    if (accessToken == null || accessToken.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Silakan login untuk mencari video atau akun.'),
-        ),
-      );
-      return;
-    }
-
     final selection = await showSearch<SearchSelection?>(
       context: context,
       delegate: VideoSearchDelegate(
         repository: widget.repository,
-        accessToken: accessToken,
+        accessToken: widget.accessToken,
       ),
     );
     if (!mounted || selection == null) return;
@@ -587,15 +631,7 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.accessToken == null || widget.accessToken!.isEmpty) {
-      return const _FeedMessage(
-        icon: Icons.lock_outline,
-        emoji: '',
-        title: 'Masuk untuk menonton',
-        message: 'Login dulu untuk melihat video.',
-      );
-    }
-    if (_videos.isEmpty && _isLoading) {
+    if (_videos.isEmpty && (_isLoading || widget.authLoading)) {
       return const _FeedMessage(
         icon: Icons.hourglass_top,
         emoji: '🍌',

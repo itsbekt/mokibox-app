@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_envelope.dart';
+import '../../auth/presentation/login_prompt.dart';
 import '../../dm/presentation/dm_badge_button.dart';
 import '../../profile/data/user_repository.dart';
 import '../data/marketplace_repository.dart';
@@ -233,7 +234,7 @@ class _MarketplacePageState extends State<MarketplacePage> {
             )
           : null,
       body: !loggedIn
-          ? const Center(child: Text('Masuk dulu untuk melihat pasar.'))
+          ? const LoginGate(message: 'Masuk untuk melihat pasar.')
           : Column(
               children: [
                 _buildTabs(),

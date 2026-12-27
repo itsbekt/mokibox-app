@@ -4,6 +4,7 @@ import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../auth/presentation/login_prompt.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/media/avatar_helper.dart';
 import '../../../core/media/hls_controller.dart';
@@ -1836,12 +1837,14 @@ class _ProfileVideoViewerPageState extends State<ProfileVideoViewerPage>
   }
 
   Future<void> _toggleLike(int index) async {
-    final token = widget.accessToken;
     final socialRepo = widget.socialRepository;
-    if (token == null ||
-        token.isEmpty ||
-        socialRepo == null ||
-        _likeBusy.contains(_videos[index].id)) {
+    if (socialRepo == null) return;
+    final token = await requireLogin(
+      context,
+      accessToken: widget.accessToken,
+      message: 'Masuk untuk menyukai video ini.',
+    );
+    if (!mounted || token == null || _likeBusy.contains(_videos[index].id)) {
       return;
     }
     final current = _videos[index];
@@ -1878,12 +1881,15 @@ class _ProfileVideoViewerPageState extends State<ProfileVideoViewerPage>
   }
 
   Future<void> _toggleFollow(int index) async {
-    final token = widget.accessToken;
     final socialRepo = widget.socialRepository;
     final user = _videos[index].user;
-    if (token == null || token.isEmpty || user == null || socialRepo == null) {
-      return;
-    }
+    if (user == null || socialRepo == null) return;
+    final token = await requireLogin(
+      context,
+      accessToken: widget.accessToken,
+      message: 'Masuk untuk mengikuti @${user.username}.',
+    );
+    if (!mounted || token == null) return;
     final following = !(_followStates[user.id] ?? false);
     setState(() => _followStates[user.id] = following);
     try {
@@ -1903,9 +1909,14 @@ class _ProfileVideoViewerPageState extends State<ProfileVideoViewerPage>
   }
 
   Future<void> _openComments(int index) async {
-    final token = widget.accessToken;
     final socialRepo = widget.socialRepository;
-    if (token == null || token.isEmpty || socialRepo == null) return;
+    if (socialRepo == null) return;
+    final token = await requireLogin(
+      context,
+      accessToken: widget.accessToken,
+      message: 'Masuk untuk melihat dan menulis komentar.',
+    );
+    if (!mounted || token == null) return;
     final result = await showModalBottomSheet<dynamic>(
       context: context,
       isScrollControlled: true,
@@ -1973,7 +1984,10 @@ class _ProfileVideoViewerPageState extends State<ProfileVideoViewerPage>
                       context,
                       video: _videos[index],
                       repository: widget.feedRepository!,
-                      accessToken: widget.accessToken,
+                      accessToken: currentAccessToken(
+                        context,
+                        widget.accessToken,
+                      ),
                       onVideoUpdated: (updated) {
                         if (mounted) {
                           setState(() => _videos[index] = updated);

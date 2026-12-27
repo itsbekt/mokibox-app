@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/media/avatar_helper.dart';
+import '../../auth/presentation/login_prompt.dart';
 import '../../dm/presentation/dm_badge_button.dart';
 import '../../feed/data/feed_repository.dart';
 import '../../feed/presentation/video_detail_page.dart';
@@ -255,11 +256,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   @override
   Widget build(BuildContext context) {
     if (widget.accessToken == null || widget.accessToken!.isEmpty) {
-      return const _NotificationMessage(
-        title: 'Login diperlukan',
-        message: 'Login untuk melihat notifikasi interaksi sosial.',
-        icon: Icons.lock_outline,
-      );
+      return const LoginGate(message: 'Masuk untuk melihat notifikasi.');
     }
     if (_loading) {
       return const _NotificationMessage(

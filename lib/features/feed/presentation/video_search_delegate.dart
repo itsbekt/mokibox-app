@@ -29,11 +29,11 @@ class HashtagSearchSelection extends SearchSelection {
 }
 
 class VideoSearchDelegate extends SearchDelegate<SearchSelection?> {
-  VideoSearchDelegate({required this.repository, required this.accessToken})
+  VideoSearchDelegate({required this.repository, this.accessToken})
     : super(searchFieldLabel: 'Cari video, #hashtag, atau @username');
 
   final FeedRepository repository;
-  final String accessToken;
+  final String? accessToken;
 
   @override
   List<Widget> buildActions(BuildContext context) => [
@@ -79,12 +79,12 @@ class VideoSearchDelegate extends SearchDelegate<SearchSelection?> {
 class _TrendingHashtagsView extends StatefulWidget {
   const _TrendingHashtagsView({
     required this.repository,
-    required this.accessToken,
+    this.accessToken,
     required this.onSelect,
   });
 
   final FeedRepository repository;
-  final String accessToken;
+  final String? accessToken;
   final ValueChanged<HashtagSummary> onSelect;
 
   @override
@@ -172,13 +172,13 @@ class _RemoteSearchResults extends StatefulWidget {
   const _RemoteSearchResults({
     required this.query,
     required this.repository,
-    required this.accessToken,
+    this.accessToken,
     required this.onSelect,
   });
 
   final String query;
   final FeedRepository repository;
-  final String accessToken;
+  final String? accessToken;
   final ValueChanged<SearchSelection> onSelect;
 
   @override
