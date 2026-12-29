@@ -28,7 +28,7 @@ class FeedRepository {
   Future<bool> isServerReachable() => _apiClient.isServerReachable();
 
   Future<VideoPage> getHome({
-    required String accessToken,
+    String? accessToken,
     String? cursor,
     int limit = 20,
   }) async {
@@ -161,7 +161,7 @@ class FeedRepository {
   }
 
   Future<SearchResultsPage> search({
-    required String accessToken,
+    String? accessToken,
     required String query,
     String? cursor,
     int limit = 20,

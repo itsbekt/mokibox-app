@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../auth/presentation/login_prompt.dart';
 import '../../feed/data/feed_repository.dart';
 import '../../feed/models/hashtag.dart';
 import '../data/upload_service.dart';
@@ -345,7 +346,7 @@ class _UploadPageState extends State<UploadPage> {
   @override
   Widget build(BuildContext context) {
     if (widget.accessToken == null || widget.accessToken!.isEmpty) {
-      return const Center(child: Text('Masuk ke Sarang Moki 🍌 untuk mengunggah video.'));
+      return const LoginGate(message: 'Masuk untuk mengunggah video.');
     }
     return SafeArea(
       child: ListView(

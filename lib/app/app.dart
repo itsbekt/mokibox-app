@@ -206,6 +206,7 @@ class _HomePage extends ConsumerWidget {
       socialRepository: ref.watch(socialRepositoryProvider),
       userRepository: ref.watch(userRepositoryProvider),
       accessToken: auth.asData?.value?.accessToken,
+      authLoading: auth.isLoading,
     );
   }
 }

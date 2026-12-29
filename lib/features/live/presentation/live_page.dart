@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../auth/presentation/login_prompt.dart';
 import '../data/live_repository.dart';
 import '../models/live_stream.dart';
 import 'live_host_page.dart';
@@ -42,9 +43,15 @@ class _LivePageState extends State<LivePage> {
       actions: [TextButton(onPressed: () => setState(() { _includeEnded = !_includeEnded; _load(); }),
         child: Text(_includeEnded ? 'Sembunyikan replay' : 'Replay'))]),
     floatingActionButton: FloatingActionButton.extended(
-      onPressed: widget.accessToken == null ? null : () async {
+      onPressed: () async {
+        final token = await requireLogin(
+          context,
+          accessToken: widget.accessToken,
+          message: 'Masuk untuk memulai siaran langsung.',
+        );
+        if (!context.mounted || token == null) return;
         await Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => LiveHostPage(repository: widget.repository, accessToken: widget.accessToken!),
+          builder: (_) => LiveHostPage(repository: widget.repository, accessToken: token),
         ));
         if (mounted) _load();
       },

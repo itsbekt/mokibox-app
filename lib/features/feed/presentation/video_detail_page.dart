@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../auth/presentation/login_prompt.dart';
 import '../../../core/media/avatar_helper.dart';
 import '../../../core/media/hls_controller.dart';
 import '../../../core/network/api_error.dart';
@@ -134,9 +135,13 @@ class _VideoDetailPageState extends State<VideoDetailPage>
   }
 
   Future<void> _toggleLike() async {
-    final token = widget.accessToken;
+    final token = await requireLogin(
+      context,
+      accessToken: widget.accessToken,
+      message: 'Masuk untuk menyukai video ini.',
+    );
     final current = _video;
-    if (token == null || token.isEmpty || current == null || _likeBusy) return;
+    if (!mounted || token == null || current == null || _likeBusy) return;
     final nextLiked = !current.likedByMe;
     setState(() {
       _likeBusy = true;
@@ -166,9 +171,14 @@ class _VideoDetailPageState extends State<VideoDetailPage>
   }
 
   Future<void> _toggleFollow() async {
-    final token = widget.accessToken;
     final user = _video?.user;
-    if (token == null || token.isEmpty || user == null) return;
+    if (user == null) return;
+    final token = await requireLogin(
+      context,
+      accessToken: widget.accessToken,
+      message: 'Masuk untuk mengikuti @${user.username}.',
+    );
+    if (!mounted || token == null) return;
     final next = !_isFollowing;
     setState(() => _isFollowing = next);
     try {
@@ -184,9 +194,14 @@ class _VideoDetailPageState extends State<VideoDetailPage>
   }
 
   Future<void> _openComments() async {
-    final token = widget.accessToken;
     final video = _video;
-    if (token == null || token.isEmpty || video == null) return;
+    if (video == null) return;
+    final token = await requireLogin(
+      context,
+      accessToken: widget.accessToken,
+      message: 'Masuk untuk melihat dan menulis komentar.',
+    );
+    if (!mounted || token == null) return;
     final result = await showModalBottomSheet<dynamic>(
       context: context,
       isScrollControlled: true,
@@ -221,25 +236,31 @@ class _VideoDetailPageState extends State<VideoDetailPage>
       context,
       video: video,
       repository: widget.repository,
-      accessToken: widget.accessToken,
+      accessToken: currentAccessToken(context, widget.accessToken),
       onVideoUpdated: (updated) {
         if (mounted) setState(() => _video = updated);
       },
     );
   }
 
-  void _openProfile() {
+  Future<void> _openProfile() async {
     final userId = _video?.user?.id ?? _video?.userId;
     if (userId == null || userId.isEmpty || widget.userRepository == null) {
       return;
     }
+    final token = await requireLogin(
+      context,
+      accessToken: widget.accessToken,
+      message: 'Masuk untuk melihat profil.',
+    );
+    if (!mounted || token == null) return;
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ProfilePage(
           repository: widget.userRepository!,
           socialRepository: widget.socialRepository,
           feedRepository: widget.repository,
-          accessToken: widget.accessToken,
+          accessToken: token,
           userId: userId,
         ),
       ),
